@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>1,000-Piece Puzzle Reveal</title>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    :root { --cols: 40; --rows: 25; }
+    body { font-family: system-ui, sans-serif; background: #09090b; color: #f4f4f5; margin: 0; padding: 20px; }
+    .bar { max-width: 1000px; margin: 0 auto 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #3f3f46; background: #18181b; color: #fff; font-size: 14px; }
+    button { background: #2563eb; border-color: #2563eb; font-weight: 600; cursor: pointer; }
+    .count { margin-left: auto; font-weight: 600; }
+    .msg { max-width: 1000px; margin: 0 auto 12px; min-height: 20px; color: #93c5fd; font-size: 14px; }
+    .board {
+      max-width: 1000px; aspect-ratio: 40 / 25; margin: 0 auto;
+      display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr);
+      background: #000; border: 2px solid #27272a;
+    }
+    .tile { background: #000; border: 1px solid rgba(255,255,255,0.04); }
+    .tile.unlocked { border: none; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <input id="codeInput" type="text" placeholder="Enter your mail code" autocomplete="off" />
+    <button id="redeemBtn" type="button">Unlock Piece</button>
+    <div class="count"><span id="count">0</span> / 1000</div>
+  </div>
+  <div class="msg" id="msg"></div>
+  <div class="board" id="board"></div>
+
+  <script>
+    const SUPABASE_URL = 'https://supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_oaFKFPzhcKteMqxJbI-mww_mYSZbSBj';
+    const FULL_IMAGE_URL = './poster.jpg';
+
+    const COLS = 40;
+    const ROWS = 25;
+    const TOTAL = COLS * ROWS;
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const board = document.getElementById('board');
+    const countEl = document.getElementById('count');
+    const msgEl = document.getElementById('msg');
+    const codeInput = document.getElementById('codeInput');
+    const tiles = new Map();
+
+    function buildBoard() {
+      board.innerHTML = '';
+      const frag = document.createDocumentFragment();
+      for (let i = 1; i <= TOTAL; i++) {
+        const tile = document.createElement('div');
+        tile.className = 'tile';
+        frag.appendChild(tile);
+        tiles.set(i, tile);
+      }
+      board.appendChild(frag);
+    }
+
+    function revealPiece(pieceNumber) {
+      const tile = tiles.get(pieceNumber);
+      if (!tile) return;
+      const idx = pieceNumber - 1;
+      const col = idx % COLS;
+      const row = Math.floor(idx / COLS);
+      tile.classList.add('unlocked');
+      tile.style.backgroundImage = `url("${FULL_IMAGE_URL}")`;
+      tile.style.backgroundSize = `${COLS * 100}% ${ROWS * 100}%`;
+      tile.style.backgroundPosition = `${(col / (COLS - 1)) * 100}% ${(row / (ROWS - 1)) * 100}%`;
+    }
+
+    async function loadBoard() {
+      buildBoard();
+      const { data, error } = await db.rpc('get_unlocked_pieces');
+      if (error) {
+        msgEl.textContent = 'Load error: ' + error.message;
+        return;
+      }
+      const unlocked = Array.isArray(data) ? data : [];
+      unlocked.forEach(revealPiece);
+      countEl.textContent = unlocked.length;
+      if (unlocked.length >= TOTAL) {
+        msgEl.textContent = 'All 1,000 pieces collected! Full picture revealed.';
+      }
+    }
+
+    async function redeem() {
+      const code = codeInput.value.trim();
+      if (!code) return;
+      const { data, error } = await db.rpc('redeem_piece_code', { input_code: code });
+      if (error) {
+        msgEl.textContent = 'Check error: ' + error.message;
+        return;
+      }
+      const res = Array.isArray(data) ? data[0] : data;
+      msgEl.textContent = res?.message || 'Done.';
+      if (res?.ok) {
+        revealPiece(res.piece_number);
+        countEl.textContent = res.unlocked_count;
+        codeInput.value = '';
+        if (res.unlocked_count >= TOTAL) {
+          msgEl.textContent = 'All 1,000 pieces collected! Full picture revealed.';
+        }
+      }
+    }
+
+    document.getElementById('redeemBtn').addEventListener('click', redeem);
+    codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') redeem(); });
+    loadBoard();
+  </script>
+</body>
+</html>
